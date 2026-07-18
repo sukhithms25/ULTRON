@@ -8,6 +8,7 @@ from app.executive.executor import BaseExecutor, MockExecutor
 from app.executive.result_validator import ResultValidator
 from app.executive.rollback_engine import RollbackEngine
 from app.executive.audit_logger import AuditLogger
+from app.telemetry.tracer import Tracer
 
 class ExecutiveManager:
     """Orchestrates the entire Executive lifecycle flow."""
@@ -20,7 +21,8 @@ class ExecutiveManager:
         executor: BaseExecutor = None,
         result_validator: ResultValidator = None,
         rollback_engine: RollbackEngine = None,
-        audit_logger: AuditLogger = None
+        audit_logger: AuditLogger = None,
+        tracer: Tracer = None
     ):
         self.permissions = permission_engine
         self.approval = approval_engine
@@ -29,6 +31,7 @@ class ExecutiveManager:
         self.validator = result_validator or ResultValidator()
         self.rollback = rollback_engine or RollbackEngine()
         self.audit = audit_logger or AuditLogger()
+        self._tracer = tracer or Tracer()
 
     def execute_action(
         self,
@@ -41,12 +44,20 @@ class ExecutiveManager:
         Executes a single action through the safety, scheduling, 
         validation, and audit phases.
         """
+        # 0. Open trace for this goal
+        trace_id = self._tracer.start_trace(f"executive.action:{request.id}")
+        exec_span = self._tracer.start_span("goal_received", trace_id)
+        exec_span.set_metadata("action_id", request.id)
+        exec_span.set_metadata("tool", request.tool)
+
         # 1. Created and Enqueued
         request.state = ActionState.CREATED
         self.scheduler.enqueue(request)
         
         # 2. Scheduled
         self.scheduler.schedule_next()
+
+        run_span = self._tracer.start_span("execution_started", trace_id)
         
         approval_level = ApprovalLevel.AUTO
         try:
@@ -84,6 +95,9 @@ class ExecutiveManager:
                 status=request.state.value,
                 result_dict=result.model_dump()
             )
+            self._tracer.finish_span(run_span)
+            self._tracer.finish_span(exec_span)
+            self._tracer.finish_trace(trace_id)
             return result
 
         except Exception as e:
@@ -115,6 +129,9 @@ class ExecutiveManager:
                 status=request.state.value,
                 result_dict={"error": str(e)}
             )
+            self._tracer.finish_span(run_span)
+            self._tracer.finish_span(exec_span)
+            self._tracer.finish_trace(trace_id)
             
             if isinstance(e, ExecutiveException):
                 raise

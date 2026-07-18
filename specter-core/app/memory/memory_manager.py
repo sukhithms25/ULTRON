@@ -1,3 +1,4 @@
+import time
 from typing import Optional, List, Dict
 from app.runtime.lifecycle import RuntimeService
 from app.runtime.schemas import ServiceDescriptor, ServiceHealth, HealthMetrics, ServiceState
@@ -14,6 +15,7 @@ from app.memory.memory_index import MemoryIndex
 from app.memory.retriever import Retriever
 from app.memory.consolidator import Consolidator
 from app.memory.memory_bus import MemoryBus
+from app.telemetry.metrics import MetricsCollector
 
 class MemoryManager(RuntimeService):
     """The unified cognitive memory controller for the Specter AI OS."""
@@ -38,6 +40,7 @@ class MemoryManager(RuntimeService):
         self.index = MemoryIndex()
         self.retriever = Retriever(self.stores)
         self.consolidator = Consolidator(self.stores, self.bus)
+        self._metrics = MetricsCollector()
 
     def initialize(self) -> None:
         super().initialize()
@@ -76,14 +79,20 @@ class MemoryManager(RuntimeService):
         store = self.stores.get(record.memory_type)
         if not store:
             raise MemoryException(f"Invalid store destination type: '{record.memory_type}'")
-            
+        t0 = time.time()
         store.put(record)
         self.index.add(record)
         self.bus.publish_created(record.id, record.memory_type.value)
+        self._metrics.increment("memory_writes_total", tags={"store": record.memory_type.value})
+        self._metrics.record_timing("memory_latency_ms", (time.time() - t0) * 1000, tags={"op": "write"})
 
     def retrieve(self, query: MemoryQuery) -> List[MemoryRecord]:
         """Dispatches retrieval requests to the pipeline ranker."""
-        return self.retriever.retrieve(query)
+        t0 = time.time()
+        results = self.retriever.retrieve(query)
+        self._metrics.increment("memory_queries_total")
+        self._metrics.record_timing("memory_latency_ms", (time.time() - t0) * 1000, tags={"op": "query"})
+        return results
 
     def delete(self, record_id: str, mtype: MemoryType) -> None:
         """Removes a record from the active store and indices."""
@@ -92,6 +101,7 @@ class MemoryManager(RuntimeService):
             store.delete(record_id)
             self.index.remove(record_id)
             self.bus.publish_deleted(record_id)
+            self._metrics.increment("memory_reads_total", tags={"op": "delete"})
 
     # --- Maintenance & Consolidation ---
 

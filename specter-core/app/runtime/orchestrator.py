@@ -14,6 +14,8 @@ from app.runtime.scheduler import RuntimeScheduler
 from app.runtime.heartbeat import HeartbeatMonitor
 from app.runtime.health_monitor import HealthMonitor
 from app.runtime.lifecycle import RuntimeService
+from app.telemetry.logger import Logger
+from app.telemetry.schemas import LogLevel
 
 class RuntimeEventBus:
     """Manages publishing and subscribing to runtime-level notifications."""
@@ -44,7 +46,8 @@ class RuntimeOrchestrator:
         event_loop: Optional[EventLoop] = None,
         scheduler: Optional[RuntimeScheduler] = None,
         heartbeat: Optional[HeartbeatMonitor] = None,
-        health: Optional[HealthMonitor] = None
+        health: Optional[HealthMonitor] = None,
+        logger: Optional[Logger] = None
     ):
         self.registry = registry
         self.bus = event_bus or RuntimeEventBus()
@@ -52,6 +55,7 @@ class RuntimeOrchestrator:
         self.scheduler = scheduler or RuntimeScheduler()
         self.heartbeat = heartbeat or HeartbeatMonitor(registry)
         self.health = health or HealthMonitor(registry)
+        self._log = logger or Logger(subsystem="runtime", min_level=LogLevel.DEBUG)
         
         self.phase = RuntimePhase.BOOTSTRAPPING
         self.startup_plan: Optional[StartupPlan] = None
@@ -70,6 +74,7 @@ class RuntimeOrchestrator:
     def bootstrap(self) -> None:
         """Transitions to BOOTSTRAPPING phase."""
         self.phase = RuntimePhase.BOOTSTRAPPING
+        self._log.info("Runtime bootstrapping started", phase=self.phase.value)
         self._emit_event(RuntimeEventType.SERVICE_STARTED, "runtime", {"phase": self.phase.value})
 
     def initialize_services(self) -> None:
@@ -89,12 +94,15 @@ class RuntimeOrchestrator:
             if service:
                 try:
                     service.initialize()
+                    self._log.info("Service initialized", service_id=sid)
                     self._emit_event(RuntimeEventType.SERVICE_STARTED, sid, {"status": "INITIALIZED"})
                 except Exception as e:
                     service.transition_to(ServiceState.FAILED)
+                    self._log.error("Service initialization failed", service_id=sid, error=str(e))
                     self._emit_event(RuntimeEventType.SERVICE_FAILED, sid, {"error": str(e)})
                     raise LifecycleException(f"Failed to initialize service '{sid}': {e}")
 
+        self._log.info("Runtime READY — all services initialized")
         self.phase = RuntimePhase.READY
 
     def start(self) -> None:
@@ -121,6 +129,7 @@ class RuntimeOrchestrator:
 
     def stop(self) -> None:
         """Stops and cleans up services in reverse topological order."""
+        self._log.info("Runtime shutdown initiated")
         self.phase = RuntimePhase.SHUTTING_DOWN
         self.loop.stop()
         
@@ -132,11 +141,14 @@ class RuntimeOrchestrator:
                         service.stop()
                         service.transition_to(ServiceState.STOPPED)
                         service.shutdown()
+                        self._log.info("Service stopped", service_id=sid)
                         self._emit_event(RuntimeEventType.SERVICE_STOPPED, sid, {"status": "STOPPED"})
                     except Exception as e:
                         service.transition_to(ServiceState.FAILED)
+                        self._log.error("Service stop failed", service_id=sid, error=str(e))
                         self._emit_event(RuntimeEventType.SERVICE_FAILED, sid, {"error": str(e)})
                         
+        self._log.info("Runtime STOPPED")
         self.phase = RuntimePhase.STOPPED
 
     def _handle_recovery(self, service: RuntimeService) -> None:

@@ -8,6 +8,7 @@ from app.events.dead_letter_queue import DeadLetterQueue
 from app.events.event_replay import EventReplayStore
 from app.events.exceptions import EventException
 from app.events.event_handler import EventHandler
+from app.telemetry.metrics import MetricsCollector
 
 class EventBus:
     """The central unified communication backbone of the Specter platform."""
@@ -18,13 +19,15 @@ class EventBus:
         middlewares: Optional[List[EventMiddleware]] = None,
         dispatcher: Optional[EventDispatcher] = None,
         dlq: Optional[DeadLetterQueue] = None,
-        replay_store: Optional[EventReplayStore] = None
+        replay_store: Optional[EventReplayStore] = None,
+        metrics: Optional[MetricsCollector] = None
     ):
         self.registry = registry or SubscriptionRegistry()
         self.middlewares = middlewares or []
         self.dlq = dlq or DeadLetterQueue()
         self.dispatcher = dispatcher or EventDispatcher(self.dlq)
         self.replay_store = replay_store or EventReplayStore()
+        self._metrics = metrics or MetricsCollector()
 
     def subscribe(self, subscription_id: str, handler: EventHandler, filter_pattern: SubscriptionFilter) -> None:
         """Registers a subscription handler."""
@@ -37,6 +40,8 @@ class EventBus:
 
     def publish(self, envelope: EventEnvelope) -> None:
         """Publishes event envelope through middleware, replays, and dispatches."""
+        self._metrics.increment("events_published_total", tags={"event_type": envelope.event.event_type})
+
         # 1. Check Delivery Policy
         policy = envelope.delivery_policy
         if policy in [DeliveryPolicy.AT_LEAST_ONCE, DeliveryPolicy.EXACTLY_ONCE]:
@@ -48,6 +53,7 @@ class EventBus:
                 middleware.process(envelope)
             except Exception as err:
                 # Fatal validation or metric errors route to DLQ
+                self._metrics.increment("dispatch_failures_total", tags={"reason": "middleware"})
                 self.dlq.push(envelope, f"Middleware pipeline failure: {err}")
                 raise EventException(f"Event rejected by middleware pipeline: {err}")
 
@@ -68,6 +74,7 @@ class EventBus:
         # 5. Enqueue in transport/dispatcher and dispatch
         self.dispatcher.enqueue(envelope, matched)
         self.dispatcher.dispatch_next()
+        self._metrics.increment("events_processed_total", tags={"event_type": envelope.event.event_type})
 
     def publish_async(self, envelope: EventEnvelope) -> None:
         """Asynchronous execution interface stub."""
