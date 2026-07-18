@@ -1,0 +1,10 @@
+name: Browser
+version: 1.0
+author: Specter
+permissions:
+  - internet
+  - filesystem
+commands:
+  - open_url
+  - click
+  - screenshot

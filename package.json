@@ -1,0 +1,28 @@
+{
+  "name": "ultron-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Specter AI Workspace - Monorepo",
+  "workspaces": [
+    "specter-core",
+    "specter-dashboard",
+    "specter-desktop",
+    "specter-mobile",
+    "specter-docs",
+    "specter-tools"
+  ],
+  "scripts": {
+    "bootstrap": "pnpm install",
+    "build": "pnpm -r run build",
+    "dev": "pnpm -r run dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  }
+}

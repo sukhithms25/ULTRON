@@ -1,0 +1,10 @@
+name: Filesystem
+version: 1.0
+author: Specter
+permissions:
+  - read_file
+  - write_file
+commands:
+  - list_dir
+  - read_file_content
+  - write_to_file

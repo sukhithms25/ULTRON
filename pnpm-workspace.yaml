@@ -1,0 +1,9 @@
+packages:
+  - 'specter-dashboard'
+  - 'specter-desktop'
+  - 'specter-mobile'
+  - 'specter-docs'
+  - 'specter-tools'
+allowBuilds:
+  electron: true
+  esbuild: true

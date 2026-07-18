@@ -1,0 +1,10 @@
+name: Terminal
+version: 1.0
+author: Specter
+permissions:
+  - shell_execution
+  - environment_variables
+commands:
+  - execute_bash
+  - get_env
+  - set_env

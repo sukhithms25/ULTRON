@@ -1,0 +1,20 @@
+Browser:
+  internet: true
+  filesystem: false
+  terminal: false
+
+Terminal:
+  shell_execution: true
+  environment_variables: true
+
+Filesystem:
+  read_file: true
+  write_file: true
+
+Git:
+  repository_metadata: true
+  remote_sync: false
+
+VSCode:
+  active_editor: true
+  workspace_configurations: false

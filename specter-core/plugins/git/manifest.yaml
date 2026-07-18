@@ -1,0 +1,11 @@
+name: Git
+version: 1.0
+author: Specter
+permissions:
+  - repository_metadata
+  - remote_sync
+commands:
+  - clone
+  - commit
+  - push
+  - pull

@@ -1,0 +1,19 @@
+{
+  "name": "specter-tools",
+  "version": "1.0.0",
+  "description": "Specter AI Command Line Interface (CLI) Utility",
+  "main": "dist/cli.js",
+  "bin": {
+    "specter": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "commander": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.24"
+  }
+}

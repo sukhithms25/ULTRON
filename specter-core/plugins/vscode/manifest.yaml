@@ -1,0 +1,10 @@
+name: VSCode
+version: 1.0
+author: Specter
+permissions:
+  - active_editor
+  - workspace_configurations
+commands:
+  - get_active_document
+  - set_selection
+  - open_terminal
