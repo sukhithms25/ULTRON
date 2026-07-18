@@ -24,6 +24,11 @@ class ModelMetadata(BaseModel):
     name: str
     provider: str
     context_window: int
+    family: Optional[str] = None
+    supports_chat: bool = True
+    supports_embeddings: bool = True
+    supports_streaming: bool = True
+    parameter_size: Optional[str] = None
     capabilities: List[str] = Field(default_factory=list)
 
 class ReasoningRequest(BaseModel):
